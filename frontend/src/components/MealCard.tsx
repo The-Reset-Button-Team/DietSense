@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
 import { RecipeData } from "@/types";
 import { CalculatedMealItem } from "@/lib/nutrition";
 
@@ -36,16 +35,6 @@ export const MealCard: React.FC<MealCardProps> = ({
 }) => {
   const [isEaten, setIsEaten] = useState(slotIndex === 0); // Slot 1 default eaten like Stitch mock
   const [showSwapModal, setShowSwapModal] = useState(false);
-
-  // Asset image based on slot index
-  const slotImages: Record<number, string> = {
-    0: "/stitch/assets/stitch_asset_07.png", // Palak Moong Dal Chilla
-    1: "/stitch/assets/stitch_asset_03.png", // Paneer Bhurji with Multigrain Roti
-    2: "/stitch/assets/stitch_asset_02.png", // Roasted Chana & Makhana
-    3: "/stitch/assets/stitch_asset_04.png", // Tofu & Broccoli
-  };
-
-  const imageSrc = slotImages[slotIndex % 4] || "/stitch/assets/stitch_asset_03.png";
 
   const slotTimeLabels: Record<number, string> = {
     0: "Slot 1 • 9:00 AM",
@@ -99,18 +88,8 @@ export const MealCard: React.FC<MealCardProps> = ({
       </div>
 
       {/* Card Body */}
-      <div className="flex flex-col sm:flex-row items-start gap-space-md pt-space-sm">
-        <div className="relative w-full sm:w-32 h-32 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-surface-container">
-          <Image
-            src={imageSrc}
-            alt={item.recipe.name}
-            fill
-            className="object-cover"
-            sizes="(max-width: 640px) 100vw, 128px"
-          />
-        </div>
-
-        <div className="space-y-space-xs flex-1 min-w-0">
+      <div className="flex flex-col items-start gap-space-md pt-space-sm">
+        <div className="space-y-space-xs w-full min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-headline-sm text-headline-sm text-primary font-serif">
               {item.backendName || item.recipe.name}
