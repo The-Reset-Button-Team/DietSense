@@ -12,7 +12,12 @@ from datetime import datetime, timezone, timedelta
 import json
 import uuid
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, get_optional_current_user
+from app.services.export_service import (
+    generate_meal_plan_markdown,
+    generate_meal_plan_pdf,
+    generate_meal_plan_whatsapp_text,
+)
 from db.database import get_db_cursor
 from app.core.sync_service import enqueue_sync_operation
 
@@ -465,82 +470,81 @@ async def export_meal_plan_pdf(
     plan_id: str,
     user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Export a meal plan as a raw PDF binary (pure Python, no reportlab)."""
+    """Export a saved meal plan as a structured, paginated PDF document."""
     user_id = user["id"]
     with get_db_cursor() as cur:
         plan = _resolve_plan(plan_id, user_id, cur)
 
-    items: List[Dict[str, Any]] = plan.get("items", [])
-    date_str = plan.get("date", "N/A")
-
-    # Build text lines for the PDF stream
-    total_cal = 0
-    total_protein = 0.0
-    total_carbs = 0.0
-    total_fat = 0.0
-
-    text_lines = [
-        "DietSense Meal Plan",
-        f"Date: {date_str}",
-        f"Status: {plan.get('status', 'generated')}",
-        "",
-    ]
-
-    for item in items:
-        slot = item.get("slotName") or item.get("slot_name") or item.get("key", "Meal")
-        name = item.get("name", "Unknown Meal")
-        cal = item.get("calories", 0) or 0
-        protein = item.get("protein_g", 0.0) or 0.0
-        carbs = item.get("carbs_g", 0.0) or 0.0
-        fat = item.get("fat_g", 0.0) or 0.0
-
-        total_cal += cal
-        total_protein += protein
-        total_carbs += carbs
-        total_fat += fat
-
-        text_lines.append(f"[{slot}] {name}")
-        text_lines.append(f"  {cal} kcal | P:{protein:.0f}g C:{carbs:.0f}g F:{fat:.0f}g")
-
-    text_lines += [
-        "",
-        "--- TOTALS ---",
-        f"Total Calories: {total_cal} kcal",
-        f"Protein: {total_protein:.1f}g | Carbs: {total_carbs:.1f}g | Fat: {total_fat:.1f}g",
-    ]
-
-    # Build raw PDF using the same approach as create_mock_receipt_pdf
-    text_commands = []
-    y = 740
-    for line in text_lines:
-        clean = line.replace("(", "\\(").replace(")", "\\)")
-        text_commands.append(f"1 0 0 1 50 {y} Tm ({clean}) Tj")
-        y -= 20
-        if y < 50:
-            break  # Safety: don't overflow page
-
-    stream_content = "BT\n/F1 12 Tf\n" + "\n".join(text_commands) + "\nET"
-    stream_bytes = stream_content.encode("latin-1")
-    length = len(stream_bytes)
-
-    pdf_bytes = (
-        b"%PDF-1.4\n"
-        b"1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n"
-        b"2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj\n"
-        b"3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n"
-        b"4 0 obj <</Length " + str(length).encode("latin-1") + b">> stream\n"
-        + stream_bytes
-        + b"\nendstream\nendobj\n"
-        b"5 0 obj <</Type /Font /Subtype /Type1 /BaseFont /Helvetica>> endobj\n"
-        b"xref\n0 6\n0000000000 65535 f \n"
-        b"trailer <</Size 6 /Root 1 0 R>>\nstartxref\n999\n%%EOF"
-    )
+    date_str = plan.get("date", "meal_plan")
+    pdf_bytes = generate_meal_plan_pdf(plan)
 
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=\"dietsense_meal_plan_{date_str}.pdf\""},
     )
+
+
+@router.get("/meal-plans/{plan_id}/export/markdown", response_class=PlainTextResponse)
+@router.get("/meal_plans/{plan_id}/export/markdown", response_class=PlainTextResponse)
+async def export_meal_plan_markdown(
+    plan_id: str,
+    user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Export a saved meal plan as formatted Markdown."""
+    user_id = user["id"]
+    with get_db_cursor() as cur:
+        plan = _resolve_plan(plan_id, user_id, cur)
+
+    md_text = generate_meal_plan_markdown(plan)
+    return PlainTextResponse(content=md_text, media_type="text/markdown; charset=utf-8")
+
+
+@router.post("/meal-plans/export/pdf")
+@router.post("/meal_plans/export/pdf")
+async def export_live_meal_plan_pdf(
+    plan_data: Dict[str, Any],
+    user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+):
+    """Export a live (unsaved or modified) meal plan payload as a structured PDF."""
+    if not isinstance(plan_data, dict):
+        raise HTTPException(status_code=400, detail="Invalid meal plan payload")
+
+    date_str = str(plan_data.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    safe_date = "".join(c for c in date_str if c.isalnum() or c in "-_") or "meal_plan"
+    pdf_bytes = generate_meal_plan_pdf(plan_data)
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=\"dietsense_meal_plan_{safe_date}.pdf\""},
+    )
+
+
+@router.post("/meal-plans/export/markdown", response_class=PlainTextResponse)
+@router.post("/meal_plans/export/markdown", response_class=PlainTextResponse)
+async def export_live_meal_plan_markdown(
+    plan_data: Dict[str, Any],
+    user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+):
+    """Export a live meal plan payload as standard Markdown."""
+    if not isinstance(plan_data, dict):
+        raise HTTPException(status_code=400, detail="Invalid meal plan payload")
+    md_text = generate_meal_plan_markdown(plan_data)
+    return PlainTextResponse(content=md_text, media_type="text/markdown; charset=utf-8")
+
+
+@router.post("/meal-plans/export/whatsapp", response_class=PlainTextResponse)
+@router.post("/meal_plans/export/whatsapp", response_class=PlainTextResponse)
+async def export_live_meal_plan_whatsapp(
+    plan_data: Dict[str, Any],
+    user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+):
+    """Export a live meal plan payload as simple plain text for WhatsApp."""
+    if not isinstance(plan_data, dict):
+        raise HTTPException(status_code=400, detail="Invalid meal plan payload")
+    wa_text = generate_meal_plan_whatsapp_text(plan_data)
+    return PlainTextResponse(content=wa_text, media_type="text/plain; charset=utf-8")
 
 
 # ─── Phase 8F: Cook Mode ──────────────────────────────────────────────────────
