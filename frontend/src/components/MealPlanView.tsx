@@ -1,9 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { MealFrequency, RecipeData, BudgetType, BudgetFilteringMode, DailyBudgetSummary as DailyBudgetSummaryType } from "@/types";
 import { CalculatedMealItem } from "@/lib/nutrition";
 import { SavedMealPlan, SavedMealPlanItem, WeeklyDayPlan, MealPlanStatus } from "@/hooks/useMealPlans";
+import { useAuth } from "@/context/AuthContext";
+import {
+  buildMealPlanExportPayload,
+  copyTextWithFallback,
+  createMealPlanTextFile,
+  downloadMealPlanPdf,
+  downloadTextFile,
+  generateMealPlanMarkdown,
+  generateMealPlanPlainText,
+  shareMealPlanFileNatively,
+} from "@/lib/mealPlanExport";
 import { MealCard } from "./MealCard";
 import { CookModeModal } from "./CookModeModal";
 import { FoodOfTheDayCard } from "./FoodOfTheDayCard";
@@ -119,8 +130,18 @@ export const MealPlanView: React.FC<MealPlanViewProps> = ({
     prepTimeMins?: number;
     cookTimeMins?: number;
   } | null>(null);
-  const [exportToast, setExportToast] = useState<string | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
+  const { user } = useAuth();
+  const [exportToast, setExportToast] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
+  const [exportingAction, setExportingAction] = useState<"pdf" | "markdown" | "whatsapp" | null>(null);
+  const exportToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showExportToast = (type: "success" | "error" | "info", message: string) => {
+    if (exportToastTimerRef.current) {
+      clearTimeout(exportToastTimerRef.current);
+    }
+    setExportToast({ type, message });
+    exportToastTimerRef.current = setTimeout(() => setExportToast(null), 3500);
+  };
 
   // Calorie & macro calculations
   const consumedCals = Math.min(totalPlannedCals, 1240);
@@ -170,82 +191,159 @@ export const MealPlanView: React.FC<MealPlanViewProps> = ({
 
   const currentPlanStatus: MealPlanStatus | "unsaved" = savedPlan?.status || "unsaved";
 
-  // Helper: get plan_id for export (use today's saved plan if available)
-  const exportPlanId = savedPlan?.id ?? null;
+  const getExportPayload = () =>
+    buildMealPlanExportPayload({
+      mealPlanDisplayItems,
+      targetCalories,
+      savedPlan,
+      budgetSummary,
+      budgetAmount,
+      budgetType,
+      dietaryPreference: user?.dietary_preference || user?.dietary_pref,
+      goal: user?.goal,
+      allergies: user?.allergies,
+    });
 
-  // Copy text to clipboard with toast
-  const handleCopyText = async () => {
-    if (!exportPlanId) {
-      setExportToast("Save a plan first to export it.");
-      setTimeout(() => setExportToast(null), 3000);
-      return;
-    }
-    setIsExporting(true);
+  const canExport = mealPlanDisplayItems.length > 0;
+  const isExportBusy = exportingAction !== null;
+
+  // Copy as Markdown (with clipboard fallback)
+  const handleCopyMarkdown = async () => {
+    if (!canExport || isExportBusy) return;
+    setExportingAction("markdown");
     try {
-      const res = await fetch(`/api/meal-plans/${exportPlanId}/export/text`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("dietsense_token") || ""}` }
-      });
-      const text = await res.text();
-      await navigator.clipboard.writeText(text);
-      setExportToast("✅ Meal plan copied to clipboard!");
+      const payload = getExportPayload();
+      const markdown = generateMealPlanMarkdown(payload);
+      const copied = await copyTextWithFallback(markdown);
+      if (copied) {
+        showExportToast("success", "Meal plan copied as Markdown!");
+      } else {
+        downloadTextFile(markdown, `dietsense_meal_plan_${payload.date}.md`, "text/markdown;charset=utf-8");
+        showExportToast("info", "Clipboard unavailable — downloaded .md file instead.");
+      }
     } catch {
-      setExportToast("❌ Failed to copy. Try again.");
+      showExportToast("error", "Failed to export Markdown. Please try again.");
     } finally {
-      setIsExporting(false);
-      setTimeout(() => setExportToast(null), 3000);
+      setExportingAction(null);
     }
   };
 
-  // WhatsApp share
-  const handleWhatsAppShare = async () => {
-    if (!exportPlanId) {
-      setExportToast("Save a plan first to share it.");
-      setTimeout(() => setExportToast(null), 3000);
-      return;
-    }
+  // Download Markdown (.md)
+  const handleDownloadMarkdown = () => {
+    if (!canExport || isExportBusy) return;
     try {
-      const res = await fetch(`/api/meal-plans/${exportPlanId}/export/whatsapp`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("dietsense_token") || ""}` }
-      });
-      const text = await res.text();
-      const encoded = encodeURIComponent(text);
-      window.open(`https://wa.me/?text=${encoded}`, "_blank", "noopener");
+      const payload = getExportPayload();
+      const markdown = generateMealPlanMarkdown(payload);
+      downloadTextFile(markdown, `dietsense_meal_plan_${payload.date}.md`, "text/markdown;charset=utf-8");
+      showExportToast("success", "Markdown (.md) file downloaded!");
     } catch {
-      setExportToast("❌ Failed to generate share link.");
-      setTimeout(() => setExportToast(null), 3000);
+      showExportToast("error", "Failed to download Markdown file.");
+    }
+  };
+
+  // Share via WhatsApp (Web Share API Level 2 TXT file sharing, with download fallback)
+  const handleWhatsAppShare = async () => {
+    if (!canExport || isExportBusy) return;
+    setExportingAction("whatsapp");
+    try {
+      const payload = getExportPayload();
+      const { file, filename, plainText } = createMealPlanTextFile(payload);
+
+      // Invoke navigator.share({ files: [file] }) directly from click handler to preserve user activation
+      const result = await shareMealPlanFileNatively(file, "DietSense Meal Plan");
+
+      if (result === "shared") {
+        showExportToast("info", "Share sheet opened. Select WhatsApp to send your meal plan.");
+        return;
+      }
+
+      if (result === "cancelled") {
+        showExportToast("info", "Share cancelled.");
+        return;
+      }
+
+      // Unsupported browser fallback: download TXT and instruct user to attach in WhatsApp
+      downloadTextFile(plainText, filename, "text/plain;charset=utf-8");
+      showExportToast(
+        "info",
+        "Your meal plan has been downloaded. Open WhatsApp and attach the downloaded TXT file."
+      );
+    } catch (err) {
+      console.error("WhatsApp file share failed:", err);
+      try {
+        const payload = getExportPayload();
+        const { filename, plainText } = createMealPlanTextFile(payload);
+        downloadTextFile(plainText, filename, "text/plain;charset=utf-8");
+        showExportToast(
+          "info",
+          "Your meal plan has been downloaded. Open WhatsApp and attach the downloaded TXT file."
+        );
+      } catch {
+        showExportToast("error", "Failed to share meal plan. Please try again.");
+      }
+    } finally {
+      setExportingAction(null);
+    }
+  };
+
+  // Separate option: Share Meal Plan as Text (opens WhatsApp with prefilled text)
+  const handleShareWhatsAppText = async () => {
+    if (!canExport || isExportBusy) return;
+    setExportingAction("whatsapp");
+    try {
+      const payload = getExportPayload();
+      const plainText = generateMealPlanPlainText(payload);
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(plainText)}`;
+
+      const win = window.open(waUrl, "_blank", "noopener,noreferrer");
+      if (win) {
+        showExportToast("info", "WhatsApp opened with prefilled meal plan text. Confirm sending in WhatsApp.");
+      } else {
+        const copied = await copyTextWithFallback(plainText);
+        showExportToast(
+          copied ? "info" : "error",
+          copied
+            ? "Popup blocked — meal plan text copied to clipboard for WhatsApp."
+            : "Could not open WhatsApp. Please allow popups or download the TXT file."
+        );
+      }
+    } catch {
+      showExportToast("error", "Failed to open WhatsApp text share.");
+    } finally {
+      setExportingAction(null);
+    }
+  };
+
+  // Download WhatsApp Plain Text (.txt)
+  const handleDownloadPlainText = () => {
+    if (!canExport || isExportBusy) return;
+    try {
+      const payload = getExportPayload();
+      const plainText = generateMealPlanPlainText(payload);
+      downloadTextFile(plainText, `dietsense_meal_plan_${payload.date}.txt`, "text/plain;charset=utf-8");
+      showExportToast("success", "Plain text (.txt) file downloaded!");
+    } catch {
+      showExportToast("error", "Failed to download .txt file.");
     }
   };
 
   // PDF Download
   const handleDownloadPDF = async () => {
-    if (!exportPlanId) {
-      setExportToast("Save a plan first to download PDF.");
-      setTimeout(() => setExportToast(null), 3000);
-      return;
-    }
-    setIsExporting(true);
+    if (!canExport || isExportBusy) return;
+    setExportingAction("pdf");
     try {
-      const res = await fetch(`/api/meal-plans/${exportPlanId}/export/pdf`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("dietsense_token") || ""}` }
-      });
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `dietsense_meal_plan.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setExportToast("✅ PDF downloaded!");
+      const payload = getExportPayload();
+      await downloadMealPlanPdf(payload);
+      showExportToast("success", "PDF meal plan downloaded!");
     } catch {
-      setExportToast("❌ PDF export failed.");
+      showExportToast("error", "PDF export failed. Ensure backend is running.");
     } finally {
-      setIsExporting(false);
-      setTimeout(() => setExportToast(null), 3000);
+      setExportingAction(null);
     }
   };
 
   return (
-    <div className="space-y-space-lg pb-24">
+    <div className="space-y-space-lg pb-36">
       {/* Toast Notification */}
       {planToast && (
         <div className="fixed top-20 right-6 z-50 bg-surface-container-lowest p-space-md rounded-xl shadow-xl border border-secondary text-body-sm animate-in slide-in-from-top-4 flex items-center gap-3">
@@ -853,7 +951,7 @@ export const MealPlanView: React.FC<MealPlanViewProps> = ({
       </div>
 
       {/* 5. Quick Action Floating Pill */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-surface-container-lowest/95 backdrop-blur-md px-space-md py-space-sm rounded-full shadow-[0_8px_24px_-4px_rgba(66,16,24,0.15),0_2px_6px_-1px_rgba(66,16,24,0.06)] border border-surface-container flex items-center gap-space-sm">
+      <div className="fixed bottom-16 sm:bottom-[68px] left-1/2 -translate-x-1/2 z-40 bg-surface-container-lowest/95 backdrop-blur-md px-space-md py-space-sm rounded-full shadow-[0_8px_24px_-4px_rgba(66,16,24,0.15),0_2px_6px_-1px_rgba(66,16,24,0.06)] border border-surface-container flex items-center gap-space-sm whitespace-nowrap">
         <button
           type="button"
           onClick={() => {
@@ -888,42 +986,110 @@ export const MealPlanView: React.FC<MealPlanViewProps> = ({
       </div>
 
       {/* ─── Export & Share Bar ──────────────────────────────────────────────── */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface-container-lowest border-t border-surface-container px-space-md py-2 flex flex-wrap items-center gap-space-xs justify-center sm:justify-end shadow-lg">
-        <span className="font-label-sm text-label-sm text-on-surface-variant mr-auto hidden sm:inline">Export &amp; Share</span>
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface-container-lowest/95 backdrop-blur-md border-t border-surface-container px-space-md py-2.5 shadow-lg">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-evenly gap-3">
+          <span className="font-label-sm text-label-sm text-on-surface-variant hidden lg:inline shrink-0">
+            Export &amp; Share Meal Plan
+          </span>
 
-        <button
-          type="button"
-          onClick={handleDownloadPDF}
-          disabled={isExporting || !exportPlanId}
-          className="flex items-center gap-1 px-3 py-2 rounded-full bg-primary text-on-primary font-label-md text-label-md hover:bg-primary-container transition-all shadow-sm active:scale-95 disabled:opacity-50 text-xs"
-        >
-          <span className="material-symbols-outlined text-[16px]">picture_as_pdf</span>
-          <span>PDF</span>
-        </button>
+          {/* 1. Download PDF */}
+          <button
+            type="button"
+            onClick={handleDownloadPDF}
+            disabled={isExportBusy || !canExport}
+            aria-label="Download PDF"
+            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-label-md hover:bg-primary-container transition-all shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-xs"
+          >
+            <span className={`material-symbols-outlined text-[16px] ${exportingAction === "pdf" ? "animate-spin" : ""}`}>
+              {exportingAction === "pdf" ? "progress_activity" : "picture_as_pdf"}
+            </span>
+            <span>{exportingAction === "pdf" ? "Generating PDF..." : "Download PDF"}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={handleCopyText}
-          disabled={isExporting || !exportPlanId}
-          className="flex items-center gap-1 px-3 py-2 rounded-full bg-secondary text-on-secondary font-label-md text-label-md hover:opacity-80 transition-all shadow-sm active:scale-95 disabled:opacity-50 text-xs"
-        >
-          <span className="material-symbols-outlined text-[16px]">content_copy</span>
-          <span>Copy</span>
-        </button>
+          {/* 2. Copy as Markdown + Download .md */}
+          <div className="flex items-center rounded-full bg-secondary text-on-secondary shadow-sm overflow-hidden">
+            <button
+              type="button"
+              onClick={handleCopyMarkdown}
+              disabled={isExportBusy || !canExport}
+              aria-label="Copy as Markdown"
+              className="flex items-center gap-1.5 px-4 py-2 font-label-md text-label-md hover:opacity-85 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-xs"
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                {exportingAction === "markdown" ? "check" : "content_copy"}
+              </span>
+              <span>{exportingAction === "markdown" ? "Copying..." : "Copy as Markdown"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadMarkdown}
+              disabled={isExportBusy || !canExport}
+              title="Download as .md file"
+              aria-label="Download Markdown file"
+              className="px-2.5 py-2 border-l border-on-secondary/20 hover:bg-black/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+            >
+              <span className="material-symbols-outlined text-[15px]">download</span>
+            </button>
+          </div>
 
-        <button
-          type="button"
-          onClick={handleWhatsAppShare}
-          disabled={!exportPlanId}
-          className="flex items-center gap-1 px-3 py-2 rounded-full bg-[#25D366] text-white font-label-md text-label-md hover:opacity-80 transition-all shadow-sm active:scale-95 disabled:opacity-50 text-xs"
-        >
-          <span className="text-[16px]">📲</span>
-          <span>WhatsApp</span>
-        </button>
+          {/* 3. Share via WhatsApp (TXT file) + Share Meal Plan as Text + Download .txt */}
+          <div className="flex items-center rounded-full bg-[#25D366] text-white shadow-sm overflow-hidden">
+            <button
+              type="button"
+              onClick={handleWhatsAppShare}
+              disabled={isExportBusy || !canExport}
+              aria-label="Share via WhatsApp"
+              className="flex items-center gap-1.5 px-4 py-2 font-label-md text-label-md hover:opacity-90 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-xs"
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                {exportingAction === "whatsapp" ? "progress_activity" : "share"}
+              </span>
+              <span>{exportingAction === "whatsapp" ? "Sharing..." : "Share via WhatsApp"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleShareWhatsAppText}
+              disabled={isExportBusy || !canExport}
+              title="Share Meal Plan as Text in WhatsApp"
+              aria-label="Share Meal Plan as Text"
+              className="flex items-center gap-1 px-2.5 py-2 border-l border-white/25 hover:bg-black/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-xs font-label-md"
+            >
+              <span className="material-symbols-outlined text-[15px]">chat</span>
+              <span className="hidden md:inline">Share Meal Plan as Text</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPlainText}
+              disabled={isExportBusy || !canExport}
+              title="Download as .txt file"
+              aria-label="Download plain text file"
+              className="px-2.5 py-2 border-l border-white/25 hover:bg-black/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+            >
+              <span className="material-symbols-outlined text-[15px]">description</span>
+            </button>
+          </div>
+        </div>
 
         {exportToast && (
-          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-surface-container-high text-on-surface px-4 py-2 rounded-full font-label-md text-label-md shadow-lg border border-surface-container animate-in fade-in text-xs whitespace-nowrap">
-            {exportToast}
+          <div
+            role="status"
+            aria-live="polite"
+            className={`absolute bottom-full mb-16 left-1/2 -translate-x-1/2 max-w-[92vw] px-4 py-2 rounded-2xl font-label-md text-label-md shadow-lg border animate-in fade-in text-xs flex items-center gap-1.5 ${
+              exportToast.type === "error"
+                ? "bg-red-50 text-red-800 border-red-200"
+                : exportToast.type === "success"
+                ? "bg-emerald-50 text-emerald-900 border-emerald-200"
+                : "bg-surface-container-high text-on-surface border-surface-container"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]">
+              {exportToast.type === "error"
+                ? "error"
+                : exportToast.type === "success"
+                ? "check_circle"
+                : "info"}
+            </span>
+            <span>{exportToast.message}</span>
           </div>
         )}
       </div>
