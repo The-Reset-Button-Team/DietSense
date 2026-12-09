@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DietSense — Database Schema Explorer</title>
+<style>
+  :root {
+    --navy: #142D4E;
+    --navy-light: #1E406D;
+    --emerald: #16A66A;
+    --emerald-dark: #118253;
+    --mint: #DDF5E8;
+    --mint-soft: #F0FBF5;
+    --white: #FFFFFF;
+    --bg: #F4F7FA;
+    --border: #D9E2EC;
+    --text: #102A43;
+    --text-muted: #486581;
+    --amber: #D97706;
+    --amber-bg: #FEF3C7;
+    --red: #DC2626;
+    --red-bg: #FEE2E2;
+    --blue: #2563EB;
+    --blue-bg: #DBEAFE;
+    --purple: #7C3AED;
+    --purple-bg: #EDE9FE;
+    --shadow: 0 4px 14px rgba(20, 45, 78, 0.08);
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  /* Header */
+  header {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);
+    color: var(--white);
+    padding: 20px 28px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 10px;
+    background: var(--emerald); color: var(--white);
+    display: grid; place-items: center; font-weight: 800; font-size: 20px;
+    box-shadow: 0 2px 8px rgba(22, 166, 106, 0.4);
+  }
+  .brand h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+  .brand p { font-size: 0.85rem; color: #BCCCDC; }
+  .provenance-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+  }
+  .badge-emerald { background: var(--mint); color: var(--emerald-dark); }
+  .badge-amber { background: var(--amber-bg); color: #92400E; }
+  .badge-navy { background: rgba(255,255,255,0.15); color: var(--white); }
+  .badge-blue { background: var(--blue-bg); color: #1E40AF; }
+  .badge-red { background: var(--red-bg); color: #991B1B; }
+  .badge-purple { background: var(--purple-bg); color: #5B21B6; }
+
+  /* Main Container */
+  .container { max-width: 1520px; margin: 0 auto; padding: 20px 24px 48px; }
+
+  /* Stats Grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .stat-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+  .stat-value { font-size: 1.65rem; font-weight: 800; color: var(--navy); margin-top: 4px; }
+  .stat-sub { font-size: 0.75rem; color: var(--emerald-dark); margin-top: 2px; }
+
+  /* Toolbar & Tabs */
+  .toolbar {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: var(--shadow);
+  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: var(--white);
+    color: var(--text-muted);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover { border-color: var(--emerald); color: var(--navy); }
+  .tab-btn.active {
+    background: var(--navy);
+    color: var(--white);
+    border-color: var(--navy);
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--white);
+    color: var(--navy);
+    padding: 7px 12px;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .btn:hover { background: var(--mint-soft); border-color: var(--emerald); }
+  .btn-primary { background: var(--emerald); color: var(--white); border-color: var(--emerald); }
+  .btn-primary:hover { background: var(--emerald-dark); }
+
+  /* Search & Filter Bar */
+  .filter-bar {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  .filter-bar input, .filter-bar select {
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 0.85rem;
+    color: var(--text);
+    background: var(--white);
+  }
+  .filter-bar input { min-width: 240px; flex: 1; }
+
+  /* Views */
+  .view-section { display: none; }
+  .view-section.active { display: block; }
+
+  /* ERD Canvas */
+  .erd-wrapper {
+    position: relative;
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    height: 680px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .erd-controls {
+    position: absolute; top: 12px; right: 12px; z-index: 20;
+    display: flex; gap: 6px; background: rgba(255,255,255,0.94);
+    padding: 6px; border-radius: 8px; border: 1px solid var(--border);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  .erd-legend {
+    position: absolute; bottom: 12px; left: 12px; z-index: 20;
+    background: rgba(255,255,255,0.95);
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.75rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  .erd-viewport {
+    position: absolute; inset: 0;
+    transform-origin: 0 0;
+    cursor: grab;
+  }
+  .erd-viewport:active { cursor: grabbing; }
+  svg#erd-lines {
+    position: absolute; top: 0; left: 0;
+    width: 3200px; height: 2200px;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .erd-card {
+    position: absolute;
+    width: 270px;
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: 9px;
+    box-shadow: 0 4px 12px rgba(20, 45, 78, 0.1);
+    cursor: move;
+    user-select: none;
+    transition: box-shadow 0.15s, border-color 0.15s;
+    z-index: 10;
+  }
+  .erd-card:hover { border-color: var(--emerald); box-shadow: 0 6px 18px rgba(22, 166, 106, 0.18); }
+  .erd-card.selected { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(20, 45, 78, 0.18); }
+  .erd-card.dimmed { opacity: 0.28; }
+  .erd-card-header {
+    background: var(--navy);
+    color: var(--white);
+    padding: 8px 11px;
+    border-radius: 7px 7px 0 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-weight: 700; font-size: 0.85rem;
+  }
+  .erd-card-header.supa { background: #115E59; }
+  .erd-card-body { max-height: 250px; overflow-y: auto; padding: 4px 0; }
+  .erd-col {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 3px 10px; font-size: 0.74rem; border-bottom: 1px solid #F1F5F9;
+    gap: 6px;
+  }
+  .erd-col:last-child { border-bottom: none; }
+  .erd-col-name { display: flex; align-items: center; gap: 5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .erd-col-type { color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.68rem; flex-shrink: 0; }
+  .ind { font-size: 0.7rem; font-weight: 700; padding: 1px 4px; border-radius: 4px; }
+  .ind-pk { background: #FEF3C7; color: #92400E; }
+  .ind-fk { background: #DBEAFE; color: #1E40AF; }
+  .ind-uq { background: #EDE9FE; color: #5B21B6; }
+  .ind-null { color: #94A3B8; font-weight: 400; }
+
+  /* Detail Inspector Drawer */
+  .inspector {
+    position: fixed; top: 0; right: -520px; width: 500px; max-width: 95vw; height: 100vh;
+    background: var(--white); border-left: 1px solid var(--border);
+    box-shadow: -8px 0 28px rgba(20, 45, 78, 0.16);
+    z-index: 100; transition: right 0.22s ease;
+    display: flex; flex-direction: column;
+  }
+  .inspector.open { right: 0; }
+  .inspector-head {
+    background: var(--navy); color: var(--white);
+    padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .inspector-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+  .inspector-section { margin-bottom: 18px; }
+  .inspector-section h4 {
+    font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--text-muted); margin-bottom: 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px;
+  }
+
+  /* Tables */
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+  .card h3 { font-size: 1.05rem; color: var(--navy); margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #F8FAFC; color: var(--navy); font-weight: 700; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  tr:hover td { background: var(--mint-soft); }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #F1F5F9; padding: 2px 5px; border-radius: 4px; font-size: 0.78rem;
+  }
+
+  @media print {
+    header, .toolbar, .filter-bar, .erd-controls, .inspector { display: none !important; }
+    .view-section { display: block !important; margin-bottom: 24px; }
+    .erd-wrapper { height: 500px; page-break-inside: avoid; }
+    body { background: #fff; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">DS</div>
+    <div>
+      <h1>Database Schema Explorer</h1>
+      <p>Local SQLite &amp; Supabase PostgreSQL Architecture</p>
+    </div>
+  </div>
+  <div class="provenance-bar">
+    <span class="badge badge-navy" id="extraction-date">Extracted: 2026-12-09</span>
+    <span class="badge badge-emerald">SQLite: Source-Code DDL Verified</span>
+    <span class="badge badge-amber">Supabase: Migration-Derived (Live Unverified)</span>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Overview Stats -->
+  <div class="stats-grid" id="stats-grid"></div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="tabs">
+      <button class="tab-btn active" data-view="erd">Interactive ER Diagram</button>
+      <button class="tab-btn" data-view="comparison">SQLite vs Supabase Comparison</button>
+      <button class="tab-btn" data-view="relationships">Relationship Explorer</button>
+      <button class="tab-btn" data-view="provenance">Provenance &amp; Notes</button>
+    </div>
+    <div class="actions">
+      <button class="btn" onclick="exportSchemaJSON()">Export Schema JSON</button>
+      <button class="btn" onclick="exportComparisonJSON()">Export Comparison JSON</button>
+      <button class="btn" onclick="exportMarkdown()">Download Markdown</button>
+      <button class="btn btn-primary" onclick="window.print()">Print View</button>
+    </div>
+  </div>
+
+  <!-- Search & Filter -->
+  <div class="filter-bar">
+    <input type="text" id="search-input" placeholder="Search table or column name..." oninput="applyFilters()" />
+    <select id="db-select" onchange="switchDatabase()">
+      <option value="sqlite">Local SQLite (13 tables)</option>
+      <option value="supabase">Supabase PostgreSQL (7 tables)</option>
+    </select>
+    <select id="filter-type" onchange="applyFilters()">
+      <option value="all">All Tables</option>
+      <option value="has_fk">Has Foreign Keys</option>
+      <option value="has_pk">Has Primary Key</option>
+      <option value="unique_db">Unique to Selected DB</option>
+    </select>
+  </div>
+
+  <!-- View 1: Interactive ERD -->
+  <section id="view-erd" class="view-section active">
+    <div class="erd-wrapper" id="erd-wrapper">
+      <div class="erd-controls">
+        <button class="btn" onclick="zoomERD(1.15)">+ Zoom In</button>
+        <button class="btn" onclick="zoomERD(0.87)">− Zoom Out</button>
+        <button class="btn" onclick="resetERD()">Reset View</button>
+        <button class="btn" onclick="autoLayoutERD()">Auto Layout</button>
+      </div>
+      <div class="erd-legend">
+        <span><span class="ind ind-pk">PK</span> Primary Key</span>
+        <span><span class="ind ind-fk">FK</span> Foreign Key</span>
+        <span><span class="ind ind-uq">UQ</span> Unique</span>
+        <span><span class="ind ind-null">?</span> Nullable</span>
+        <span>Click any table card to inspect full details &amp; RLS</span>
+      </div>
+      <div class="erd-viewport" id="erd-viewport">
+        <svg id="erd-lines"></svg>
+        <div id="erd-cards"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- View 2: Comparison -->
+  <section id="view-comparison" class="view-section">
+    <div class="card">
+      <h3>SQLite vs Supabase PostgreSQL — Table &amp; Column Comparison</h3>
+      <div id="comparison-content"></div>
+    </div>
+  </section>
+
+  <!-- View 3: Relationship Explorer -->
+  <section id="view-relationships" class="view-section">
+    <div class="card">
+      <h3>Foreign Key &amp; Relationship Explorer</h3>
+      <div id="relationships-content"></div>
+    </div>
+  </section>
+
+  <!-- View 4: Provenance -->
+  <section id="view-provenance" class="view-section">
+    <div class="card">
+      <h3>Schema Extraction Provenance &amp; Verification Status</h3>
+      <table>
+        <thead>
+          <tr><th>Database</th><th>Status</th><th>Source Files Inspected</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Local SQLite</strong></td>
+            <td><span class="badge badge-emerald">Verified from Source DDL</span></td>
+            <td><code>backend/db/database.py</code>, <code>scripts/load_db.py</code></td>
+            <td><code>database/dietsense.db</code> was not initialized on disk; schema extracted directly from authoritative <code>CREATE TABLE</code> statements in <code>init_db()</code> and <code>load_foods()</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Supabase PostgreSQL</strong></td>
+            <td><span class="badge badge-amber">Migration-Derived (Live Unverified)</span></td>
+            <td><code>backend/db/migrations/003_app_tables.sql</code>, <code>004_auth_identities.py</code>, <code>006_food_prices.sql</code>, <code>007_daily_featured_foods.sql</code></td>
+            <td>No live Supabase credentials or <code>.env</code> present. Schema reflects migration files; <code>public.users</code> and <code>public.foods</code> are referenced by FKs in migrations.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- Table Detail Inspector -->
+<aside class="inspector" id="inspector">
+  <div class="inspector-head">
+    <div>
+      <h3 id="insp-title">Table Details</h3>
+      <small id="insp-subtitle"></small>
+    </div>
+    <button class="btn" onclick="closeInspector()">Close ✕</button>
+  </div>
+  <div class="inspector-body" id="insp-body"></div>
+</aside>
+
+<script>
+const SCHEMA_DATA = {
+  extractedAt: "2026-12-09",
+  sqlite: {
+    label: "Local SQLite",
+    provenance: "Verified from Source DDL (backend/db/database.py & scripts/load_db.py)",
+    tables: [
+      {
+        name: "users",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "email", type: "TEXT", unique: true, nullable: false },
+          { name: "password_hash", type: "TEXT", nullable: false },
+          { name: "full_name", type: "TEXT", nullable: false, default: "''" },
+          { name: "status", type: "TEXT", nullable: false, default: "'active'" },
+          { name: "created_at", type: "TEXT", nullable: false },
+          { name: "updated_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_users_email(email)"],
+        checks: []
+      },
+      {
+        name: "auth_identities",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "provider", type: "TEXT", unique: true, nullable: false },
+          { name: "provider_user_id", type: "TEXT", unique: true, nullable: false },
+          { name: "email", type: "TEXT", nullable: false },
+          { name: "created_at", type: "TEXT", nullable: false },
+          { name: "updated_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_identities_user_id(user_id)", "idx_identities_provider_email(provider, email)"],
+        checks: ["UNIQUE(provider, provider_user_id)"]
+      },
+      {
+        name: "profiles",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", unique: true, fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "email", type: "TEXT", nullable: false },
+          { name: "full_name", type: "TEXT", nullable: false, default: "''" },
+          { name: "dietary_pref", type: "TEXT", nullable: false, default: "'vegetarian'" },
+          { name: "allergies", type: "TEXT", nullable: false, default: "'[]'" },
+          { name: "target_calories", type: "INTEGER", nullable: false, default: "2000" },
+          { name: "budget_per_meal", type: "REAL", nullable: false, default: "100.0" },
+          { name: "prep_time_limit", type: "INTEGER", nullable: false, default: "30" },
+          { name: "is_solo_cook", type: "INTEGER", nullable: false, default: "1" },
+          { name: "active_meal_frequency", type: "TEXT", nullable: false, default: "'3_meals'" },
+          { name: "age", type: "INTEGER", nullable: false, default: "26" },
+          { name: "gender", type: "TEXT", nullable: false, default: "'male'" },
+          { name: "height_cm", type: "REAL", nullable: false, default: "175.0" },
+          { name: "weight_kg", type: "REAL", nullable: false, default: "75.0" },
+          { name: "goal", type: "TEXT", nullable: false, default: "'lose_weight'" },
+          { name: "activity_level", type: "TEXT", nullable: false, default: "'lightly_active'" },
+          { name: "preferred_cuisines", type: "TEXT", nullable: false, default: "'[\"indian\"]'" },
+          { name: "synced_at", type: "TEXT", nullable: true },
+          { name: "updated_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_profiles_user_id(user_id)"],
+        checks: []
+      },
+      {
+        name: "meal_plans",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "date", type: "TEXT", nullable: false },
+          { name: "target_calories", type: "INTEGER", nullable: false, default: "2000" },
+          { name: "items", type: "TEXT", nullable: false, default: "'[]'" },
+          { name: "status", type: "TEXT", nullable: false, default: "'generated'" },
+          { name: "synced_at", type: "TEXT", nullable: true },
+          { name: "updated_at", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_meal_plans_user_id(user_id)", "idx_meal_plans_user_date(user_id, date)"],
+        checks: []
+      },
+      {
+        name: "meal_logs",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "meal_id", type: "TEXT", nullable: true },
+          { name: "status", type: "TEXT", nullable: false },
+          { name: "reason", type: "TEXT", nullable: true },
+          { name: "item_tags", type: "TEXT", nullable: false, default: "'[]'" },
+          { name: "timestamp", type: "TEXT", nullable: false },
+          { name: "synced_at", type: "TEXT", nullable: true },
+          { name: "updated_at", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_meal_logs_user_id(user_id)", "idx_meal_logs_user_time(user_id, timestamp)"],
+        checks: ["status IN ('eaten', 'skipped')", "reason IS NULL OR reason IN ('time', 'cost', 'taste', 'unavailable')"]
+      },
+      {
+        name: "feedback",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "meal_id", type: "TEXT", nullable: true },
+          { name: "status", type: "TEXT", nullable: false },
+          { name: "reason", type: "TEXT", nullable: true },
+          { name: "feedback_text", type: "TEXT", nullable: true },
+          { name: "derived_penalty_tag", type: "TEXT", nullable: true },
+          { name: "synced_at", type: "TEXT", nullable: true },
+          { name: "updated_at", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_feedback_user_id(user_id)"],
+        checks: []
+      },
+      {
+        name: "pantry_items",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "name", type: "TEXT", nullable: false },
+          { name: "category", type: "TEXT", nullable: false, default: "'General'" },
+          { name: "quantity", type: "TEXT", nullable: false, default: "'1 unit'" },
+          { name: "in_stock", type: "INTEGER", nullable: false, default: "1" },
+          { name: "source", type: "TEXT", nullable: false, default: "'manual'" },
+          { name: "expiry_date", type: "TEXT", nullable: true },
+          { name: "matched_food_id", type: "INTEGER", nullable: true },
+          { name: "synced_at", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TEXT", nullable: false },
+          { name: "updated_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_pantry_items_user_id(user_id)", "idx_pantry_items_matched_food(user_id, matched_food_id)"],
+        checks: []
+      },
+      {
+        name: "sync_queue",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "entity_type", type: "TEXT", nullable: false },
+          { name: "entity_id", type: "TEXT", nullable: false },
+          { name: "operation", type: "TEXT", nullable: false },
+          { name: "payload", type: "TEXT", nullable: false },
+          { name: "status", type: "TEXT", nullable: false, default: "'pending'" },
+          { name: "retry_count", type: "INTEGER", nullable: false, default: "0" },
+          { name: "max_retries", type: "INTEGER", nullable: false, default: "5" },
+          { name: "last_error", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TEXT", nullable: false },
+          { name: "updated_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_sync_queue_user_status(user_id, status)", "idx_sync_queue_entity(entity_type, entity_id)"],
+        checks: []
+      },
+      {
+        name: "sync_metadata",
+        columns: [
+          { name: "user_id", type: "TEXT", pk: true, fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "last_synced_at", type: "TEXT", nullable: true },
+          { name: "last_attempt_at", type: "TEXT", nullable: true },
+          { name: "sync_status", type: "TEXT", nullable: false, default: "'idle'" },
+          { name: "last_error", type: "TEXT", nullable: true },
+          { name: "pending_count", type: "INTEGER", nullable: false, default: "0" },
+          { name: "updated_at", type: "TEXT", nullable: false }
+        ],
+        indexes: [],
+        checks: []
+      },
+      {
+        name: "ai_interaction_logs",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "feature", type: "TEXT", nullable: false },
+          { name: "model", type: "TEXT", nullable: false },
+          { name: "prompt_tokens", type: "INTEGER", nullable: true, default: "0" },
+          { name: "completion_tokens", type: "INTEGER", nullable: true, default: "0" },
+          { name: "total_tokens", type: "INTEGER", nullable: true, default: "0" },
+          { name: "latency_ms", type: "INTEGER", nullable: false },
+          { name: "status", type: "TEXT", nullable: false },
+          { name: "error_message", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TEXT", nullable: false }
+        ],
+        indexes: ["idx_ai_logs_user_id(user_id)", "idx_ai_logs_created_at(created_at)"],
+        checks: []
+      },
+      {
+        name: "foods",
+        columns: [
+          { name: "id", type: "INTEGER", pk: true, nullable: false },
+          { name: "name", type: "TEXT", nullable: false },
+          { name: "name_local", type: "TEXT", nullable: true },
+          { name: "data_source", type: "TEXT", unique: true, nullable: false },
+          { name: "external_id", type: "TEXT", unique: true, nullable: false },
+          { name: "food_category", type: "TEXT", nullable: false },
+          { name: "calories_kcal", type: "REAL", nullable: false },
+          { name: "protein_g", type: "REAL", nullable: false },
+          { name: "carbohydrates_g", type: "REAL", nullable: false },
+          { name: "fat_g", type: "REAL", nullable: false },
+          { name: "fiber_g", type: "REAL", nullable: false },
+          { name: "sugar_g", type: "REAL", nullable: false },
+          { name: "sodium_mg", type: "REAL", nullable: false },
+          { name: "is_vegetarian", type: "BOOLEAN", nullable: false },
+          { name: "is_vegan", type: "BOOLEAN", nullable: false },
+          { name: "is_gluten_free", type: "BOOLEAN", nullable: false },
+          { name: "allergen_flags", type: "TEXT", nullable: false }
+        ],
+        indexes: [],
+        checks: ["UNIQUE(data_source, external_id)"]
+      },
+      {
+        name: "food_prices",
+        columns: [
+          { name: "price_id", type: "TEXT", pk: true, nullable: false },
+          { name: "food_id", type: "INTEGER", fk: { table: "foods", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "price", type: "REAL", nullable: false },
+          { name: "currency", type: "TEXT", nullable: false, default: "'INR'" },
+          { name: "unit", type: "TEXT", nullable: false },
+          { name: "region", type: "TEXT", nullable: false, default: "'National'" },
+          { name: "source", type: "TEXT", nullable: false },
+          { name: "price_type", type: "TEXT", nullable: false },
+          { name: "last_updated", type: "TEXT", nullable: false },
+          { name: "created_at", type: "TEXT", nullable: false, default: "datetime('now')" }
+        ],
+        indexes: ["idx_food_prices_food_id(food_id)", "idx_food_prices_region(region)", "idx_food_prices_type(price_type)"],
+        checks: ["price_type IN ('verified', 'estimated')"]
+      },
+      {
+        name: "daily_featured_foods",
+        columns: [
+          { name: "feature_date", type: "TEXT", pk: true, nullable: false },
+          { name: "food_id", type: "INTEGER", fk: { table: "foods", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "short_intro", type: "TEXT", nullable: true },
+          { name: "description", type: "TEXT", nullable: true },
+          { name: "common_usage", type: "TEXT", nullable: true },
+          { name: "preparation_methods", type: "TEXT", nullable: true },
+          { name: "image_url", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TEXT", nullable: false, default: "datetime('now')" }
+        ],
+        indexes: ["idx_daily_featured_food_id(food_id)"],
+        checks: []
+      }
+    ]
+  },
+  supabase: {
+    label: "Supabase PostgreSQL",
+    provenance: "Migration-Derived (backend/db/migrations/003, 004, 006, 007) — Live DB Unverified",
+    tables: [
+      {
+        name: "profiles",
+        columns: [
+          { name: "id", type: "UUID", pk: true, nullable: false, default: "gen_random_uuid()" },
+          { name: "user_id", type: "UUID", unique: true, fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "email", type: "TEXT", nullable: false },
+          { name: "full_name", type: "TEXT", nullable: false, default: "''" },
+          { name: "dietary_pref", type: "TEXT", nullable: false, default: "'vegetarian'" },
+          { name: "allergies", type: "JSONB", nullable: false, default: "'[]'::JSONB" },
+          { name: "target_calories", type: "INTEGER", nullable: false, default: "2000" },
+          { name: "budget_per_meal", type: "NUMERIC(8,2)", nullable: false, default: "100.00" },
+          { name: "prep_time_limit", type: "INTEGER", nullable: false, default: "30" },
+          { name: "is_solo_cook", type: "BOOLEAN", nullable: false, default: "TRUE" },
+          { name: "active_meal_frequency", type: "TEXT", nullable: false, default: "'3_meals'" },
+          { name: "age", type: "INTEGER", nullable: false, default: "26" },
+          { name: "gender", type: "TEXT", nullable: false, default: "'male'" },
+          { name: "height_cm", type: "NUMERIC(5,2)", nullable: false, default: "175.0" },
+          { name: "weight_kg", type: "NUMERIC(5,2)", nullable: false, default: "75.0" },
+          { name: "goal", type: "TEXT", nullable: false, default: "'lose_weight'" },
+          { name: "activity_level", type: "TEXT", nullable: false, default: "'lightly_active'" },
+          { name: "preferred_cuisines", type: "JSONB", nullable: false, default: "'[\"indian\"]'::JSONB" },
+          { name: "created_at", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" },
+          { name: "updated_at", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" }
+        ],
+        indexes: ["idx_profiles_user_id(user_id)"],
+        checks: ["target_calories > 0", "budget_per_meal > 0", "prep_time_limit > 0", "age BETWEEN 2 AND 120", "height_cm > 0", "weight_kg > 0"],
+        rls: ["profiles_select_own (SELECT: auth.uid() = user_id)", "profiles_insert_own (INSERT: auth.uid() = user_id)", "profiles_update_own (UPDATE: auth.uid() = user_id)", "profiles_delete_own (DELETE: auth.uid() = user_id)"]
+      },
+      {
+        name: "meal_logs",
+        columns: [
+          { name: "id", type: "UUID", pk: true, nullable: false, default: "gen_random_uuid()" },
+          { name: "user_id", type: "UUID", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "meal_id", type: "TEXT", nullable: true },
+          { name: "status", type: "TEXT", nullable: false },
+          { name: "reason", type: "TEXT", nullable: true },
+          { name: "item_tags", type: "JSONB", nullable: false, default: "'[]'::JSONB" },
+          { name: "timestamp", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" },
+          { name: "created_at", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" },
+          { name: "sqlite_id", type: "TEXT", unique: true, nullable: true },
+          { name: "synced_at", type: "TIMESTAMPTZ", nullable: true }
+        ],
+        indexes: ["idx_meal_logs_user_id(user_id)", "idx_meal_logs_user_time(user_id, timestamp DESC)", "idx_meal_logs_status(status)"],
+        checks: ["status IN ('eaten', 'skipped')", "reason IS NULL OR reason IN ('time', 'cost', 'taste', 'unavailable')"],
+        rls: ["meal_logs_select_own (SELECT: auth.uid() = user_id)", "meal_logs_insert_own (INSERT: auth.uid() = user_id)"]
+      },
+      {
+        name: "pantry_items",
+        columns: [
+          { name: "id", type: "UUID", pk: true, nullable: false, default: "gen_random_uuid()" },
+          { name: "user_id", type: "UUID", unique: true, fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "name", type: "TEXT", unique: true, nullable: false },
+          { name: "category", type: "TEXT", nullable: false, default: "'General'" },
+          { name: "quantity", type: "TEXT", nullable: false, default: "'1 unit'" },
+          { name: "in_stock", type: "BOOLEAN", nullable: false, default: "TRUE" },
+          { name: "source", type: "TEXT", nullable: false, default: "'manual'" },
+          { name: "created_at", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" },
+          { name: "updated_at", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" },
+          { name: "sqlite_id", type: "TEXT", unique: true, nullable: true },
+          { name: "synced_at", type: "TIMESTAMPTZ", nullable: true }
+        ],
+        indexes: ["idx_pantry_items_user_id(user_id)", "idx_pantry_items_in_stock(user_id, in_stock)"],
+        checks: ["UNIQUE(user_id, name)"],
+        rls: ["pantry_items_select_own", "pantry_items_insert_own", "pantry_items_update_own", "pantry_items_delete_own"]
+      },
+      {
+        name: "app_feedback",
+        columns: [
+          { name: "id", type: "UUID", pk: true, nullable: false, default: "gen_random_uuid()" },
+          { name: "user_id", type: "UUID", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "meal_id", type: "TEXT", nullable: true },
+          { name: "status", type: "TEXT", nullable: false },
+          { name: "reason", type: "TEXT", nullable: true },
+          { name: "feedback_text", type: "TEXT", nullable: true },
+          { name: "derived_penalty_tag", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" },
+          { name: "sqlite_id", type: "TEXT", unique: true, nullable: true },
+          { name: "synced_at", type: "TIMESTAMPTZ", nullable: true }
+        ],
+        indexes: ["idx_app_feedback_user_id(user_id)"],
+        checks: [],
+        rls: ["app_feedback_select_own", "app_feedback_insert_own"]
+      },
+      {
+        name: "auth_identities",
+        columns: [
+          { name: "id", type: "TEXT", pk: true, nullable: false },
+          { name: "user_id", type: "UUID / TEXT", fk: { table: "users", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "provider", type: "TEXT", unique: true, nullable: false },
+          { name: "provider_user_id", type: "TEXT", unique: true, nullable: false },
+          { name: "email", type: "TEXT", nullable: false },
+          { name: "created_at", type: "TIMESTAMPTZ", nullable: true, default: "NOW()" },
+          { name: "updated_at", type: "TIMESTAMPTZ", nullable: true, default: "NOW()" }
+        ],
+        indexes: ["idx_pg_identities_user_id(user_id)", "idx_pg_identities_provider_email(provider, email)"],
+        checks: ["UNIQUE(provider, provider_user_id)"],
+        rls: []
+      },
+      {
+        name: "food_prices",
+        columns: [
+          { name: "price_id", type: "TEXT", pk: true, nullable: false },
+          { name: "food_id", type: "INTEGER", fk: { table: "foods", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "price", type: "NUMERIC(10,2)", nullable: false },
+          { name: "currency", type: "VARCHAR(10)", nullable: false, default: "'INR'" },
+          { name: "unit", type: "VARCHAR(50)", nullable: false },
+          { name: "region", type: "VARCHAR(100)", nullable: false, default: "'National'" },
+          { name: "source", type: "TEXT", nullable: false },
+          { name: "price_type", type: "VARCHAR(20)", nullable: false },
+          { name: "last_updated", type: "VARCHAR(50)", nullable: false },
+          { name: "created_at", type: "TIMESTAMPTZ", nullable: false, default: "timezone('utc', now())" }
+        ],
+        indexes: ["idx_food_prices_food_id(food_id)", "idx_food_prices_region(region)", "idx_food_prices_type(price_type)"],
+        checks: ["price >= 0", "price_type IN ('verified', 'estimated')"],
+        rls: ["Public read food prices (SELECT: true)"]
+      },
+      {
+        name: "daily_featured_foods",
+        columns: [
+          { name: "feature_date", type: "DATE", pk: true, nullable: false },
+          { name: "food_id", type: "BIGINT", fk: { table: "foods", column: "id", onDelete: "CASCADE" }, nullable: false },
+          { name: "short_intro", type: "TEXT", nullable: true },
+          { name: "description", type: "TEXT", nullable: true },
+          { name: "common_usage", type: "TEXT", nullable: true },
+          { name: "preparation_methods", type: "TEXT", nullable: true },
+          { name: "image_url", type: "TEXT", nullable: true },
+          { name: "created_at", type: "TIMESTAMPTZ", nullable: false, default: "NOW()" }
+        ],
+        indexes: ["idx_daily_featured_food_id(food_id)"],
+        checks: [],
+        rls: []
+      }
+    ]
+  }
+};
+
+let currentDb = "sqlite";
+let erdScale = 1;
+let erdPan = { x: 24, y: 24 };
+let cardPositions = {};
+let selectedTableName = null;
+
+function init() {
+  renderStats();
+  autoLayoutERD(false);
+  renderERD();
+  renderComparison();
+  renderRelationships();
+  setupTabs();
+  setupPanZoom();
+}
+
+function getStats() {
+  const sq = SCHEMA_DATA.sqlite.tables;
+  const pg = SCHEMA_DATA.supabase.tables;
+  const sqNames = new Set(sq.map(t => t.name));
+  const pgNames = new Set(pg.map(t => t.name));
+  const matching = [...sqNames].filter(n => pgNames.has(n)).length;
+  const totalCols = sq.reduce((a, t) => a + t.columns.length, 0) + pg.reduce((a, t) => a + t.columns.length, 0);
+  const totalFKs = sq.reduce((a, t) => a + t.columns.filter(c => c.fk).length, 0) + pg.reduce((a, t) => a + t.columns.filter(c => c.fk).length, 0);
+  const totalIdx = sq.reduce((a, t) => a + t.indexes.length, 0) + pg.reduce((a, t) => a + t.indexes.length, 0);
+  return {
+    sqCount: sq.length,
+    pgCount: pg.length,
+    totalCols,
+    totalFKs,
+    totalIdx,
+    sqUnique: sq.length - matching,
+    pgUnique: pg.length - matching,
+    matching
+  };
+}
+
+function renderStats() {
+  const s = getStats();
+  const items = [
+    { label: "Local SQLite Tables", value: s.sqCount, sub: "Source DDL Verified" },
+    { label: "Supabase Tables", value: s.pgCount, sub: "Migration-Derived" },
+    { label: "Total Columns", value: s.totalCols, sub: "Across both schemas" },
+    { label: "FK Relationships", value: s.totalFKs, sub: "Explicit constraints" },
+    { label: "Total Indexes", value: s.totalIdx, sub: "Explicitly defined" },
+    { label: "Matching Tables", value: s.matching, sub: `${s.sqUnique} SQLite-only · ${s.pgUnique} Supa-only` }
+  ];
+  document.getElementById("stats-grid").innerHTML = items.map(i => `
+    <div class="stat-card">
+      <div class="stat-label">${i.label}</div>
+      <div class="stat-value">${i.value}</div>
+      <div class="stat-sub">${i.sub}</div>
+    </div>
+  `).join("");
+}
+
+function setupTabs() {
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".view-section").forEach(v => v.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("view-" + btn.dataset.view).classList.add("active");
+    });
+  });
+}
+
+function switchDatabase() {
+  currentDb = document.getElementById("db-select").value;
+  autoLayoutERD(false);
+  renderERD();
+  renderRelationships();
+}
+
+function autoLayoutERD(redraw = true) {
+  const tables = SCHEMA_DATA[currentDb].tables;
+  const cols = 4;
+  const gapX = 310;
+  const gapY = 320;
+  cardPositions = {};
+  tables.forEach((t, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    cardPositions[t.name] = { x: 20 + col * gapX, y: 20 + row * gapY };
+  });
+  if (redraw) renderERD();
+}
+
+function renderERD() {
+  const tables = SCHEMA_DATA[currentDb].tables;
+  const container = document.getElementById("erd-cards");
+  container.innerHTML = "";
+  const search = document.getElementById("search-input").value.trim().toLowerCase();
+  const filterType = document.getElementById("filter-type").value;
+  const otherDb = currentDb === "sqlite" ? "supabase" : "sqlite";
+  const otherNames = new Set(SCHEMA_DATA[otherDb].tables.map(t => t.name));
+
+  tables.forEach(t => {
+    const pos = cardPositions[t.name] || { x: 20, y: 20 };
+    const matchesSearch = !search || t.name.toLowerCase().includes(search) || t.columns.some(c => c.name.toLowerCase().includes(search));
+    let matchesFilter = true;
+    if (filterType === "has_fk") matchesFilter = t.columns.some(c => c.fk);
+    if (filterType === "has_pk") matchesFilter = t.columns.some(c => c.pk);
+    if (filterType === "unique_db") matchesFilter = !otherNames.has(t.name);
+
+    const card = document.createElement("div");
+    card.className = "erd-card" + (selectedTableName === t.name ? " selected" : "") + (!(matchesSearch && matchesFilter) ? " dimmed" : "");
+    card.style.left = pos.x + "px";
+    card.style.top = pos.y + "px";
+    card.dataset.table = t.name;
+
+    card.innerHTML = `
+      <div class="erd-card-header ${currentDb === 'supabase' ? 'supa' : ''}">
+        <span>${t.name}</span>
+        <span style="font-size:0.7rem;opacity:0.85;">${t.columns.length} cols</span>
+      </div>
+      <div class="erd-card-body">
+        ${t.columns.map(c => `
+          <div class="erd-col">
+            <span class="erd-col-name">
+              ${c.pk ? '<span class="ind ind-pk">PK</span>' : ''}
+              ${c.fk ? '<span class="ind ind-fk">FK</span>' : ''}
+              ${c.unique ? '<span class="ind ind-uq">UQ</span>' : ''}
+              <span>${c.name}</span>
+              ${c.nullable ? '<span class="ind-null">?</span>' : ''}
+            </span>
+            <span class="erd-col-type">${c.type}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    makeDraggable(card, t.name);
+    container.appendChild(card);
+  });
+
+  drawERDLines();
+}
+
+function makeDraggable(el, tableName) {
+  let startX, startY, origX, origY, moved = false;
+  el.addEventListener("mousedown", e => {
+    e.stopPropagation();
+    startX = e.clientX;
+    startY = e.clientY;
+    origX = cardPositions[tableName].x;
+    origY = cardPositions[tableName].y;
+    moved = false;
+
+    const onMove = ev => {
+      const dx = (ev.clientX - startX) / erdScale;
+      const dy = (ev.clientY - startY) / erdScale;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+      cardPositions[tableName].x = origX + dx;
+      cardPositions[tableName].y = origY + dy;
+      el.style.left = cardPositions[tableName].x + "px";
+      el.style.top = cardPositions[tableName].y + "px";
+      drawERDLines();
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      if (!moved) openInspector(tableName);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+}
+
+function drawERDLines() {
+  const svg = document.getElementById("erd-lines");
+  const tables = SCHEMA_DATA[currentDb].tables;
+  let paths = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#16A66A"/></marker></defs>`;
+
+  tables.forEach(t => {
+    t.columns.forEach(c => {
+      if (!c.fk) return;
+      const src = cardPositions[t.name];
+      const dst = cardPositions[c.fk.table];
+      if (!src || !dst) return;
+      const x1 = src.x + 135;
+      const y1 = src.y + 40;
+      const x2 = dst.x + 135;
+      const y2 = dst.y + 40;
+      const cx = (x1 + x2) / 2;
+      paths += `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" stroke="#16A66A" stroke-width="2" fill="none" opacity="0.7" marker-end="url(#arrow)" />`;
+    });
+  });
+  svg.innerHTML = paths;
+}
+
+function setupPanZoom() {
+  const wrapper = document.getElementById("erd-wrapper");
+  const viewport = document.getElementById("erd-viewport");
+  const updateTransform = () => {
+    viewport.style.transform = `translate(${erdPan.x}px, ${erdPan.y}px) scale(${erdScale})`;
+  };
+  updateTransform();
+
+  let panning = false, sx = 0, sy = 0, ox = 0, oy = 0;
+  wrapper.addEventListener("mousedown", e => {
+    if (e.target.closest(".erd-card") || e.target.closest(".erd-controls")) return;
+    panning = true; sx = e.clientX; sy = e.clientY; ox = erdPan.x; oy = erdPan.y;
+  });
+  window.addEventListener("mousemove", e => {
+    if (!panning) return;
+    erdPan.x = ox + (e.clientX - sx);
+    erdPan.y = oy + (e.clientY - sy);
+    updateTransform();
+  });
+  window.addEventListener("mouseup", () => { panning = false; });
+  wrapper.addEventListener("wheel", e => {
+    e.preventDefault();
+    zoomERD(e.deltaY < 0 ? 1.08 : 0.92);
+  }, { passive: false });
+
+  window.zoomERD = factor => {
+    erdScale = Math.min(2.2, Math.max(0.35, erdScale * factor));
+    updateTransform();
+  };
+  window.resetERD = () => {
+    erdScale = 1; erdPan = { x: 24, y: 24 };
+    updateTransform();
+  };
+}
+
+function applyFilters() {
+  renderERD();
+}
+
+function openInspector(tableName) {
+  selectedTableName = tableName;
+  renderERD();
+  const db = SCHEMA_DATA[currentDb];
+  const t = db.tables.find(x => x.name === tableName);
+  if (!t) return;
+
+  const referencing = [];
+  db.tables.forEach(other => {
+    other.columns.forEach(c => {
+      if (c.fk && c.fk.table === t.name) referencing.push(`${other.name}.${c.name}`);
+    });
+  });
+  const referenced = t.columns.filter(c => c.fk).map(c => `${c.name} → ${c.fk.table}.${c.fk.column} (ON DELETE ${c.fk.onDelete || 'NO ACTION'})`);
+
+  document.getElementById("insp-title").textContent = t.name;
+  document.getElementById("insp-subtitle").textContent = `${db.label} · ${t.columns.length} columns`;
+  document.getElementById("insp-body").innerHTML = `
+    <div class="inspector-section">
+      <h4>Columns</h4>
+      <table>
+        <thead><tr><th>Name</th><th>Type</th><th>Constraints</th><th>Default</th></tr></thead>
+        <tbody>
+          ${t.columns.map(c => `
+            <tr>
+              <td><strong>${c.name}</strong></td>
+              <td><code>${c.type}</code></td>
+              <td>
+                ${c.pk ? '<span class="ind ind-pk">PK</span> ' : ''}
+                ${c.fk ? '<span class="ind ind-fk">FK</span> ' : ''}
+                ${c.unique ? '<span class="ind ind-uq">UQ</span> ' : ''}
+                ${c.nullable ? 'NULL' : 'NOT NULL'}
+              </td>
+              <td><code>${c.default ?? '—'}</code></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+    <div class="inspector-section">
+      <h4>Relationships</h4>
+      <p><strong>References:</strong> ${referenced.length ? referenced.join(", ") : "None"}</p>
+      <p><strong>Referenced By:</strong> ${referencing.length ? referencing.join(", ") : "None"}</p>
+    </div>
+    <div class="inspector-section">
+      <h4>Indexes &amp; Checks</h4>
+      <p><strong>Indexes:</strong> ${t.indexes.length ? t.indexes.map(i => `<code>${i}</code>`).join(" ") : "None"}</p>
+      <p style="margin-top:6px;"><strong>Check / Unique Constraints:</strong> ${t.checks.length ? t.checks.map(c => `<code>${c}</code>`).join(" ") : "None"}</p>
+    </div>
+    ${t.rls ? `
+    <div class="inspector-section">
+      <h4>Row Level Security (RLS)</h4>
+      <p>${t.rls.length ? t.rls.map(r => `<div style="margin-bottom:4px;"><code>${r}</code></div>`).join("") : "No RLS policies defined in migrations."}</p>
+    </div>` : ""}
+  `;
+  document.getElementById("inspector").classList.add("open");
+}
+
+function closeInspector() {
+  document.getElementById("inspector").classList.remove("open");
+  selectedTableName = null;
+  renderERD();
+}
+
+function buildComparisonData() {
+  const sqMap = Object.fromEntries(SCHEMA_DATA.sqlite.tables.map(t => [t.name, t]));
+  const pgMap = Object.fromEntries(SCHEMA_DATA.supabase.tables.map(t => [t.name, t]));
+  const allNames = Array.from(new Set([...Object.keys(sqMap), ...Object.keys(pgMap)])).sort();
+
+  return allNames.map(name => {
+    const sq = sqMap[name];
+    const pg = pgMap[name];
+    if (sq && !pg) return { table: name, status: "Local Only", details: `${sq.columns.length} columns in SQLite; not in Supabase migrations.` };
+    if (!sq && pg) return { table: name, status: "Supabase Only", details: `${pg.columns.length} columns in Supabase migrations (maps to SQLite 'feedback' for app_feedback).` };
+
+    const sqCols = Object.fromEntries(sq.columns.map(c => [c.name, c]));
+    const pgCols = Object.fromEntries(pg.columns.map(c => [c.name, c]));
+    const missingInPg = Object.keys(sqCols).filter(c => !pgCols[c]);
+    const missingInSq = Object.keys(pgCols).filter(c => !sqCols[c]);
+    const typeDiffs = Object.keys(sqCols).filter(c => pgCols[c] && sqCols[c].type !== pgCols[c].type).map(c => `${c}: ${sqCols[c].type} vs ${pgCols[c].type}`);
+
+    const isExact = missingInPg.length === 0 && missingInSq.length === 0 && typeDiffs.length === 0;
+    const notes = [];
+    if (missingInPg.length) notes.push(`Missing in Supabase: ${missingInPg.join(", ")}`);
+    if (missingInSq.length) notes.push(`Missing in SQLite: ${missingInSq.join(", ")}`);
+    if (typeDiffs.length) notes.push(`Type diffs: ${typeDiffs.slice(0, 4).join("; ")}${typeDiffs.length > 4 ? "…" : ""}`);
+
+    return { table: name, status: isExact ? "Matching" : "Different", details: notes.join(" | ") || "Identical structure" };
+  });
+}
+
+function renderComparison() {
+  const rows = buildComparisonData();
+  const badgeClass = s => ({
+    "Matching": "badge-emerald",
+    "Different": "badge-amber",
+    "Local Only": "badge-blue",
+    "Supabase Only": "badge-purple"
+  }[s] || "badge-navy");
+
+  document.getElementById("comparison-content").innerHTML = `
+    <table>
+      <thead><tr><th>Table</th><th>Status</th><th>Comparison Details</th></tr></thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>
+            <td><strong>${r.table}</strong></td>
+            <td><span class="badge ${badgeClass(r.status)}">${r.status}</span></td>
+            <td>${r.details}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderRelationships() {
+  const tables = SCHEMA_DATA[currentDb].tables;
+  const rels = [];
+  tables.forEach(t => {
+    t.columns.forEach(c => {
+      if (c.fk) {
+        const cardinality = (c.pk || c.unique) ? "1:1" : "1:N";
+        rels.push({ src: t.name, col: c.name, dst: c.fk.table, dstCol: c.fk.column, cardinality, onDelete: c.fk.onDelete || "NO ACTION" });
+      }
+    });
+  });
+
+  document.getElementById("relationships-content").innerHTML = `
+    <p style="margin-bottom:12px;color:var(--text-muted);font-size:0.85rem;">Showing explicit foreign key relationships for <strong>${SCHEMA_DATA[currentDb].label}</strong>.</p>
+    <table>
+      <thead><tr><th>Source Table</th><th>Source Column</th><th>Referenced Table</th><th>Referenced Column</th><th>Cardinality</th><th>On Delete</th></tr></thead>
+      <tbody>
+        ${rels.map(r => `
+          <tr>
+            <td><strong>${r.src}</strong></td>
+            <td><code>${r.col}</code></td>
+            <td><strong>${r.dst}</strong></td>
+            <td><code>${r.dstCol}</code></td>
+            <td><span class="badge badge-emerald">${r.cardinality}</span></td>
+            <td><code>${r.onDelete}</code></td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function downloadFile(filename, content, type) {
+  const blob = new Blob([content], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function exportSchemaJSON() {
+  downloadFile("dietsense_schema_summary.json", JSON.stringify(SCHEMA_DATA, null, 2), "application/json");
+}
+
+function exportComparisonJSON() {
+  downloadFile("dietsense_schema_comparison.json", JSON.stringify(buildComparisonData(), null, 2), "application/json");
+}
+
+function exportMarkdown() {
+  const s = getStats();
+  let md = `# DietSense Database Schema Report\n\nExtracted: ${SCHEMA_DATA.extractedAt}\n\n`;
+  md += `- Local SQLite Tables: ${s.sqCount}\n- Supabase PostgreSQL Tables: ${s.pgCount}\n- Total Columns: ${s.totalCols}\n- Foreign Keys: ${s.totalFKs}\n\n`;
+  md += `## Comparison\n\n| Table | Status | Details |\n|---|---|---|\n`;
+  buildComparisonData().forEach(r => { md += `| ${r.table} | ${r.status} | ${r.details} |\n`; });
+  downloadFile("dietsense_schema_report.md", md, "text/markdown");
+}
+
+init();
+</script>
+</body>
+</html>
